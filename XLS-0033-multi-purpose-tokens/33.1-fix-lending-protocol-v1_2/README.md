@@ -14,12 +14,12 @@
 
 ## 1. Abstract
 
-The `fixLending1_2_0` amendment keeps an `MPTokenIssuance` on the ledger while another ledger entry depends on it:
+The `fixLendingProtocolV1_2` amendment keeps an `MPTokenIssuance` on the ledger while another ledger entry depends on it:
 
 1. The `MPTokenIssuance` gains a `ReferenceCount` field that holds the number of entries that reference the issuance.
 2. `MPTokenIssuanceDestroy` fails while the count is non-zero.
 
-The specification of the referencing entry states which transactions change the count. Under `fixLending1_2_0` the only referencing entry is the `Loan` ([XLS-66.8](../../XLS-0066-lending-protocol/66.8-fix-lending-1_2_0/README.md)).
+The specification of the referencing entry states which transactions change the count. Under `fixLendingProtocolV1_2` the only referencing entry is the `Loan` ([XLS-66.8](../../XLS-0066-lending-protocol/66.8-fix-lending-protocol-v1_2/README.md)).
 
 This patch changes the parent [XLS-33](../README.md) `MPTokenIssuance` ledger entry and `MPTokenIssuanceDestroy` transaction only. All other parent behavior is unchanged.
 
@@ -32,7 +32,7 @@ A ledger entry may depend on the issuance without holding a balance:
 - A Loan denominated in the `MPT` records its debt as a number on the `Loan`, the `LoanBroker` and the `Vault`.
 - The issuer can therefore destroy the issuance while the Loan is outstanding. The Loan can then never be repaid.
 
-[XLS-66.8 section 2](../../XLS-0066-lending-protocol/66.8-fix-lending-1_2_0/README.md#2-motivation) gives the full sequence.
+[XLS-66.8 section 2](../../XLS-0066-lending-protocol/66.8-fix-lending-protocol-v1_2/README.md#2-motivation) gives the full sequence.
 
 ## 3. Specification
 
@@ -50,25 +50,25 @@ Add to the `MPTokenIssuance` fields of parent [section 2.1.1.2](../README.md#211
 
 Parent [section 2.1.1.4.3](../README.md#21143-removing-a-mptokenissuance-object) allows the deletion only if `OutstandingAmount` is 0. Add the following condition:
 
-- Before `fixLending1_2_0`: The condition does not apply.
-- `fixLending1_2_0`: `ReferenceCount` is 0.
+- Before `fixLendingProtocolV1_2`: The condition does not apply.
+- `fixLendingProtocolV1_2`: `ReferenceCount` is 0.
 
 #### 3.1.3. Invariants
 
 The parent defines no invariants for the `MPTokenIssuance` of [section 2.1.1](../README.md#211-the-mptokenissuance-object). Add the following:
 
-- Before `fixLending1_2_0`: The checks do not apply.
-- `fixLending1_2_0`:
+- Before `fixLendingProtocolV1_2`: The checks do not apply.
+- `fixLendingProtocolV1_2`:
   1. A newly created `MPTokenIssuance` has no `ReferenceCount`.
   2. A transaction changes the `ReferenceCount` of an existing `MPTokenIssuance` by at most 1.
   3. An `MPTokenIssuance` is not deleted if its `ReferenceCount` is non-zero before or after the transaction.
   4. A transaction changes a `ReferenceCount` only as the specification of the referencing entry allows.
 
-Each specification lists its transactions under `fixLending1_2_0`:
+Each specification lists its transactions under `fixLendingProtocolV1_2`:
 
-| Referencing entry | Transactions that change the count | Specified in                                                                                     |
-| :---------------- | :--------------------------------- | :----------------------------------------------------------------------------------------------- |
-| `Loan`            | `LoanSet`, `LoanPay`, `LoanManage` | [XLS-66.8](../../XLS-0066-lending-protocol/66.8-fix-lending-1_2_0/README.md) sections 3.1 to 3.4 |
+| Referencing entry | Transactions that change the count | Specified in                                                                                             |
+| :---------------- | :--------------------------------- | :------------------------------------------------------------------------------------------------------- |
+| `Loan`            | `LoanSet`, `LoanPay`, `LoanManage` | [XLS-66.8](../../XLS-0066-lending-protocol/66.8-fix-lending-protocol-v1_2/README.md) sections 3.1 to 3.4 |
 
 ### 3.2. Transaction: `MPTokenIssuanceDestroy`
 
@@ -78,8 +78,8 @@ Each specification lists its transactions under `fixLending1_2_0`:
 
 Parent [section 3.2](../README.md#32-the-mptokenissuancedestroy-transaction) requires that the `MPT` has no holders. Add the following check:
 
-- Before `fixLending1_2_0`: The check does not apply.
-- `fixLending1_2_0`: `MPTokenIssuance.ReferenceCount` is non-zero. (`tecHAS_OBLIGATIONS`)
+- Before `fixLendingProtocolV1_2`: The check does not apply.
+- `fixLendingProtocolV1_2`: `MPTokenIssuance.ReferenceCount` is non-zero. (`tecHAS_OBLIGATIONS`)
 
 The check runs after two existing checks of the transaction:
 
@@ -102,7 +102,7 @@ The check runs after two existing checks of the transaction:
 
 ## 5. Test Plan
 
-Each case runs with `fixLending1_2_0` enabled unless it states otherwise. A Loan supplies the reference in every case, because the `Loan` is the only referencing entry. A Loan is counted while it has payments remaining. [XLS-66.8 section 5](../../XLS-0066-lending-protocol/66.8-fix-lending-1_2_0/README.md#5-test-plan) covers the transactions that change the count.
+Each case runs with `fixLendingProtocolV1_2` enabled unless it states otherwise. A Loan supplies the reference in every case, because the `Loan` is the only referencing entry. A Loan is counted while it has payments remaining. [XLS-66.8 section 5](../../XLS-0066-lending-protocol/66.8-fix-lending-protocol-v1_2/README.md#5-test-plan) covers the transactions that change the count.
 
 | Case | Scenario                                                                                                     | Expected result                                    |
 | :--: | :----------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |
@@ -112,7 +112,7 @@ Each case runs with `fixLending1_2_0` enabled unless it states otherwise. A Loan
 |  4   | Case 3 where the issuer reduced `OutstandingAmount` to 0 by clawback.                                        | `tecHAS_OBLIGATIONS`                               |
 |  5   | Case 3 submitted by an account that is not the issuer.                                                       | `tecNO_PERMISSION`                                 |
 |  6   | `MPTokenIssuanceDestroy` after the last Loan in the `MPT` is paid off or defaulted. The Loan is not deleted. | `tesSUCCESS`                                       |
-|  7   | Case 3 with `fixLending1_2_0` disabled.                                                                      | `tesSUCCESS`. No `ReferenceCount` is ever set.     |
+|  7   | Case 3 with `fixLendingProtocolV1_2` disabled.                                                               | `tesSUCCESS`. No `ReferenceCount` is ever set.     |
 |  8   | A transaction that breaks one check of section 3.1.3.                                                        | `tecINVARIANT_FAILED`                              |
 
 Case 8 is repeated for each of the four checks.
@@ -123,7 +123,7 @@ Case 8 is repeated for each of the four checks.
 
 - The issuer cannot remove the count.
 - An issuer with `lsfMPTCanClawback` can no longer make the issuance destroyable by clawing back every balance. Clawback does not remove a referencing entry.
-- [XLS-66.8 section 6](../../XLS-0066-lending-protocol/66.8-fix-lending-1_2_0/README.md#6-security-considerations) states who can release the count of a Loan.
+- [XLS-66.8 section 6](../../XLS-0066-lending-protocol/66.8-fix-lending-protocol-v1_2/README.md#6-security-considerations) states who can release the count of a Loan.
 
 **The count protects the existence of the issuance only.**
 

@@ -15,9 +15,9 @@
 
 ## 1. Abstract
 
-The `fixLending1_2_0` amendment keeps an `MPTokenIssuance` on the ledger while a Loan denominated in it has payments remaining:
+The `fixLendingProtocolV1_2` amendment keeps an `MPTokenIssuance` on the ledger while a Loan denominated in it has payments remaining:
 
-1. [XLS-33.1](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md) adds a `ReferenceCount` field to the `MPTokenIssuance` and makes `MPTokenIssuanceDestroy` fail while the count is non-zero.
+1. [XLS-33.1](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-protocol-v1_2/README.md) adds a `ReferenceCount` field to the `MPTokenIssuance` and makes `MPTokenIssuanceDestroy` fail while the count is non-zero.
 2. `LoanSet` increases the count when the new Loan is denominated in an `MPT`.
 3. The count decreases when a Loan denominated in an `MPT` ends. A Loan ends when its `PaymentRemaining` reaches 0:
    - in the `LoanPay` that makes the last payment or repays the Loan in full.
@@ -49,7 +49,7 @@ A Loan in an `IOU` does not have this problem:
 
 ## 3. Specification
 
-No fields are added or removed. [XLS-33.1 section 3.1.1](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md#311-fields) defines `ReferenceCount`.
+No fields are added or removed. [XLS-33.1 section 3.1.1](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-protocol-v1_2/README.md#311-fields) defines `ReferenceCount`.
 
 ### 3.1 Transaction: `LoanSet`
 
@@ -61,8 +61,8 @@ No failure conditions are added or removed.
 
 Extend parent [section 3.8.6](../README.md#386-state-changes) step 1:
 
-- Before `fixLending1_2_0`: `ReferenceCount` is not changed.
-- `fixLending1_2_0`: If `Vault.Asset` is an `MPT`, increase `MPTokenIssuance(Vault.Asset).ReferenceCount` by 1 ([XLS-33.1 section 3.1.1](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md#311-fields)).
+- Before `fixLendingProtocolV1_2`: `ReferenceCount` is not changed.
+- `fixLendingProtocolV1_2`: If `Vault.Asset` is an `MPT`, increase `MPTokenIssuance(Vault.Asset).ReferenceCount` by 1 ([XLS-33.1 section 3.1.1](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-protocol-v1_2/README.md#311-fields)).
 
 The share `MPTokenIssuance` of a Vault never has a `ReferenceCount`. `VaultCreate` rejects an `Asset` issued by a _pseudo-account_ ([XLS-65 section 3.2.5.2](../../XLS-0065-single-asset-vault/README.md#3252-protocol-level-failures) item 2), so no Loan is denominated in Vault shares.
 
@@ -70,8 +70,8 @@ The share `MPTokenIssuance` of a Vault never has a `ReferenceCount`. `VaultCreat
 
 Add to parent [section 3.8.7](../README.md#387-invariants):
 
-- Before `fixLending1_2_0`: The checks do not apply.
-- `fixLending1_2_0`:
+- Before `fixLendingProtocolV1_2`: The checks do not apply.
+- `fixLendingProtocolV1_2`:
   1. Only `LoanSet` increases a `ReferenceCount`. It increases the count of at most one `MPTokenIssuance`.
   2. A transaction that creates a Loan whose `Vault.Asset` is an `MPT` increases `MPTokenIssuance(Vault.Asset).ReferenceCount` by 1. A transaction that creates no such Loan increases none.
 
@@ -85,15 +85,15 @@ A Loan _ends_ in a transaction if its `PaymentRemaining` is greater than 0 befor
 
 To release the count of a Loan whose `Vault.Asset` is an `MPT`:
 
-1. If `MPTokenIssuance(Vault.Asset)` does not exist, or its `ReferenceCount` is 0, change nothing. This is the case of a Loan created before `fixLending1_2_0`, which was never counted.
+1. If `MPTokenIssuance(Vault.Asset)` does not exist, or its `ReferenceCount` is 0, change nothing. This is the case of a Loan created before `fixLendingProtocolV1_2`, which was never counted.
 2. Otherwise decrease `MPTokenIssuance(Vault.Asset).ReferenceCount` by 1. Remove the field if the result is 0.
 
 The release adds no failure condition to the transaction.
 
 #### 3.2.2 Invariants
 
-- Before `fixLending1_2_0`: The checks do not apply.
-- `fixLending1_2_0`:
+- Before `fixLendingProtocolV1_2`: The checks do not apply.
+- `fixLendingProtocolV1_2`:
   1. Only `LoanPay` and `LoanManage` decrease a `ReferenceCount`. Each decreases the count of at most one `MPTokenIssuance`.
   2. A transaction that ends a Loan whose `Vault.Asset` is an `MPT` decreases `MPTokenIssuance(Vault.Asset).ReferenceCount` by 1. The only exception is the case of section 3.2.1 step 1, in which no count changes.
   3. A transaction that ends no such Loan decreases none.
@@ -108,8 +108,8 @@ No failure conditions are added or removed.
 
 Add to part 2 of parent [section 3.11.5](../README.md#3115-state-changes), after the `Loan` object is updated:
 
-- Before `fixLending1_2_0`: `ReferenceCount` is not changed.
-- `fixLending1_2_0`: If `Vault.Asset` is an `MPT` and `Loan.PaymentRemaining` is 0 after the payment, release the count (section 3.2.1).
+- Before `fixLendingProtocolV1_2`: `ReferenceCount` is not changed.
+- `fixLendingProtocolV1_2`: If `Vault.Asset` is an `MPT` and `Loan.PaymentRemaining` is 0 after the payment, release the count (section 3.2.1).
 
 The rule applies to every payment that brings `PaymentRemaining` to 0. A full repayment and the last periodic payment are treated alike. A payment that leaves payments remaining does not change the count.
 
@@ -127,8 +127,8 @@ No failure conditions are added or removed.
 
 Add to step 1 (`tfLoanDefault`) of parent [section 3.10.5](../README.md#3105-state-changes), after the `Loan` object is updated:
 
-- Before `fixLending1_2_0`: `ReferenceCount` is not changed.
-- `fixLending1_2_0`: If `Vault.Asset` is an `MPT`, release the count (section 3.2.1). A default sets `Loan.PaymentRemaining` to 0.
+- Before `fixLendingProtocolV1_2`: `ReferenceCount` is not changed.
+- `fixLendingProtocolV1_2`: If `Vault.Asset` is an `MPT`, release the count (section 3.2.1). A default sets `Loan.PaymentRemaining` to 0.
 
 `tfLoanImpair` and `tfLoanUnimpair` do not change the count. An impaired Loan still has payments remaining.
 
@@ -164,15 +164,15 @@ The two counts also differ in who can keep an issuance on the ledger:
 - Only the Borrower or the `LoanBroker` owner may submit `LoanDelete` (parent [section 3.2.6](../README.md#326-deletion)). A count held until `LoanDelete` would let either of them keep the issuance on the ledger permanently, at no cost other than owner reserves, by leaving a repaid Loan undeleted.
 - The cost is that three transactions modify the count instead of two. The invariants of sections 3.1.3 and 3.2.2 bind each change to a Loan that is created or ends in the same transaction.
 
-**The release does not fail on a count of 0.** A Loan created before `fixLending1_2_0` was never counted. If the release failed for such a Loan, the Loan could be neither paid off nor defaulted, and its `LoanBroker` and Vault could not be deleted.
+**The release does not fail on a count of 0.** A Loan created before `fixLendingProtocolV1_2` was never counted. If the release failed for such a Loan, the Loan could be neither paid off nor defaulted, and its `LoanBroker` and Vault could not be deleted.
 
-**The count is a field of its own.** [XLS-33.1 section 4](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md#4-rationale) explains why `OutstandingAmount`, `LockedAmount` and a flag cannot record the reference.
+**The count is a field of its own.** [XLS-33.1 section 4](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-protocol-v1_2/README.md#4-rationale) explains why `OutstandingAmount`, `LockedAmount` and a flag cannot record the reference.
 
 **The issuer is still allowed to borrow.** Refusing a Loan to the issuer of the asset does not prevent the sequence in the Motivation, because any other borrower can pay the borrowed amount to the issuer.
 
 ## 5. Test Plan
 
-Each case runs with `fixLending1_2_0` enabled unless it states otherwise. [XLS-33.1 section 5](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md#5-test-plan) covers `MPTokenIssuanceDestroy`.
+Each case runs with `fixLendingProtocolV1_2` enabled unless it states otherwise. [XLS-33.1 section 5](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-protocol-v1_2/README.md#5-test-plan) covers `MPTokenIssuanceDestroy`.
 
 | Case | Scenario                                                                                        | Expected result                                                                                                    |
 | :--: | :---------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
@@ -189,8 +189,8 @@ Each case runs with `fixLending1_2_0` enabled unless it states otherwise. [XLS-3
 |  11  | `LoanSet`, `LoanPay` or `LoanManage` that fails with a `tec` code.                              | `ReferenceCount` is unchanged.                                                                                     |
 |  12  | `LoanSet`, `LoanPay` and `LoanManage` on a Vault whose `Asset` is `XRP` or an `IOU`.            | No `MPTokenIssuance` is modified.                                                                                  |
 |  13  | The sequence in section 2.                                                                      | Step 3 fails with `tecHAS_OBLIGATIONS`. The `MPTokenIssuance` remains.                                             |
-|  14  | The sequence in section 2 with `fixLending1_2_0` disabled.                                      | Step 3 succeeds. No transaction sets a `ReferenceCount`.                                                           |
-|  15  | A Loan created before `fixLending1_2_0` is paid off or defaulted after it.                      | `tesSUCCESS`. No `ReferenceCount` is set. `MPTokenIssuanceDestroy` succeeds while the Loan has payments remaining. |
+|  14  | The sequence in section 2 with `fixLendingProtocolV1_2` disabled.                               | Step 3 succeeds. No transaction sets a `ReferenceCount`.                                                           |
+|  15  | A Loan created before `fixLendingProtocolV1_2` is paid off or defaulted after it.               | `tesSUCCESS`. No `ReferenceCount` is set. `MPTokenIssuanceDestroy` succeeds while the Loan has payments remaining. |
 |  16  | A transaction that breaks one check of section 3.1.3 or 3.2.2.                                  | `tecINVARIANT_FAILED`                                                                                              |
 
 Case 16 is repeated for each check. It includes a `LoanDelete` that decreases the count.
@@ -212,13 +212,13 @@ Case 16 is repeated for each check. It includes a `LoanDelete` that decreases th
 
 The consequences are as follows:
 
-- Before `fixLending1_2_0` a holder blocks `MPTokenIssuanceDestroy` only while it holds a balance. An issuer with `lsfMPTCanClawback` can remove that balance. Clawback does not remove a Loan.
+- Before `fixLendingProtocolV1_2` a holder blocks `MPTokenIssuanceDestroy` only while it holds a balance. An issuer with `lsfMPTCanClawback` can remove that balance. Clawback does not remove a Loan.
 - The account does not recover the owner reserves of the Loan, the `LoanBroker` and the Vault while the Loan exists. `LoanBrokerDelete` and `VaultDelete` fail while the Loan exists. This is the only cost.
 - `lsfMPTRequireAuth` limits the case to accounts that the issuer has authorized, because `LoanSet` requires the Borrower to be authorized.
 - The protocol cannot distinguish this Loan from any other Loan with payments remaining.
 - A Loan that has ended cannot be used in this way. Leaving a repaid or defaulted Loan undeleted does not hold the count.
 
-**`fixLending1_2_0` must be enabled no later than `LendingProtocol`.** Every Loan in an `MPT` is then counted. A Loan created before the amendment is not counted:
+**`fixLendingProtocolV1_2` must be enabled no later than `LendingProtocol`.** Every Loan in an `MPT` is then counted. A Loan created before the amendment is not counted:
 
 - It does not block `MPTokenIssuanceDestroy`. The sequence in section 2 remains possible for it.
 - When it ends and the count is 0, nothing changes (section 3.2.1 step 1).
@@ -228,10 +228,10 @@ The consequences are as follows:
 
 - It does not oblige the issuer to issue the amount that a borrower needs to repay a Loan.
 - It does not prevent a borrower from defaulting.
-- [XLS-33.1 section 6](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md#6-security-considerations) states what the count leaves unchanged for the issuer.
+- [XLS-33.1 section 6](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-protocol-v1_2/README.md#6-security-considerations) states what the count leaves unchanged for the issuer.
 
 **The invariants bound the count.**
 
-- No transaction other than `LoanSet`, `LoanPay` and `LoanManage` can change it ([XLS-33.1 section 3.1.3](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md#313-invariants)).
+- No transaction other than `LoanSet`, `LoanPay` and `LoanManage` can change it ([XLS-33.1 section 3.1.3](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-protocol-v1_2/README.md#313-invariants)).
 - A transaction that creates a Loan in an `MPT` must increase the count of `MPTokenIssuance(Vault.Asset)` (section 3.1.3). A `LoanSet` therefore fails an invariant if it omits the count or changes the count of a different issuance.
 - A transaction that decreases a count must end a Loan in that `MPT` (section 3.2.2). A Loan therefore releases only the count of its own asset, and releases it once.
