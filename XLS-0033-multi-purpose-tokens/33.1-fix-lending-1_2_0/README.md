@@ -7,7 +7,7 @@
   status: Draft
   category: Amendment
   created: 2026-12-02
-  updated: 2026-12-03
+  updated: 2026-12-08
 </pre>
 
 # 33.1 MPTokenIssuance Reference Count
@@ -66,9 +66,9 @@ The parent defines no invariants for the `MPTokenIssuance` of [section 2.1.1](..
 
 Each specification lists its transactions under `fixLending1_2_0`:
 
-| Referencing entry | Transactions that change the count | Specified in                                                                                      |
-| :---------------- | :--------------------------------- | :------------------------------------------------------------------------------------------------ |
-| `Loan`            | `LoanSet`, `LoanDelete`            | [XLS-66.8](../../XLS-0066-lending-protocol/66.8-fix-lending-1_2_0/README.md) sections 3.1 and 3.2 |
+| Referencing entry | Transactions that change the count | Specified in                                                                                     |
+| :---------------- | :--------------------------------- | :----------------------------------------------------------------------------------------------- |
+| `Loan`            | `LoanSet`, `LoanPay`, `LoanManage` | [XLS-66.8](../../XLS-0066-lending-protocol/66.8-fix-lending-1_2_0/README.md) sections 3.1 to 3.4 |
 
 ### 3.2. Transaction: `MPTokenIssuanceDestroy`
 
@@ -96,24 +96,24 @@ The check runs after two existing checks of the transaction:
 
 **`LockedAmount` cannot carry the reference.** An invariant requires `OutstandingAmount >= LockedAmount`. A borrower who pays part of the borrowed amount to the issuer would violate it.
 
-**A flag on the `MPTokenIssuance` is not sufficient.** A flag cannot record when the last referencing entry is deleted. It could never be cleared, and the issuance could never be destroyed.
+**A flag on the `MPTokenIssuance` is not sufficient.** A flag cannot record when the last referencing entry releases its reference. It could never be cleared, and the issuance could never be destroyed.
 
 **The referencing specification lists its transactions.** A later entry type that depends on an issuance changes only its own specification and the table in section 3.1.3.
 
 ## 5. Test Plan
 
-Each case runs with `fixLending1_2_0` enabled unless it states otherwise. A Loan supplies the reference in every case, because the `Loan` is the only referencing entry. [XLS-66.8 section 5](../../XLS-0066-lending-protocol/66.8-fix-lending-1_2_0/README.md#5-test-plan) covers the transactions that change the count.
+Each case runs with `fixLending1_2_0` enabled unless it states otherwise. A Loan supplies the reference in every case, because the `Loan` is the only referencing entry. A Loan is counted while it has payments remaining. [XLS-66.8 section 5](../../XLS-0066-lending-protocol/66.8-fix-lending-1_2_0/README.md#5-test-plan) covers the transactions that change the count.
 
-| Case | Scenario                                                                                 | Expected result                                    |
-| :--: | :--------------------------------------------------------------------------------------- | :------------------------------------------------- |
-|  1   | `MPTokenIssuanceCreate` succeeds.                                                        | The new `MPTokenIssuance` has no `ReferenceCount`. |
-|  2   | `MPTokenIssuanceDestroy` while no Loan in the `MPT` exists and `OutstandingAmount` is 0. | `tesSUCCESS`                                       |
-|  3   | `MPTokenIssuanceDestroy` while a Loan in the `MPT` exists and `OutstandingAmount` is 0.  | `tecHAS_OBLIGATIONS`. The issuance remains.        |
-|  4   | Case 3 where the issuer reduced `OutstandingAmount` to 0 by clawback.                    | `tecHAS_OBLIGATIONS`                               |
-|  5   | Case 3 submitted by an account that is not the issuer.                                   | `tecNO_PERMISSION`                                 |
-|  6   | `MPTokenIssuanceDestroy` after the last Loan in the `MPT` is deleted.                    | `tesSUCCESS`                                       |
-|  7   | Case 3 with `fixLending1_2_0` disabled.                                                  | `tesSUCCESS`. No `ReferenceCount` is ever set.     |
-|  8   | A transaction that breaks one check of section 3.1.3.                                    | `tecINVARIANT_FAILED`                              |
+| Case | Scenario                                                                                                     | Expected result                                    |
+| :--: | :----------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |
+|  1   | `MPTokenIssuanceCreate` succeeds.                                                                            | The new `MPTokenIssuance` has no `ReferenceCount`. |
+|  2   | `MPTokenIssuanceDestroy` while no Loan in the `MPT` has payments remaining and `OutstandingAmount` is 0.     | `tesSUCCESS`                                       |
+|  3   | `MPTokenIssuanceDestroy` while a Loan in the `MPT` has payments remaining and `OutstandingAmount` is 0.      | `tecHAS_OBLIGATIONS`. The issuance remains.        |
+|  4   | Case 3 where the issuer reduced `OutstandingAmount` to 0 by clawback.                                        | `tecHAS_OBLIGATIONS`                               |
+|  5   | Case 3 submitted by an account that is not the issuer.                                                       | `tecNO_PERMISSION`                                 |
+|  6   | `MPTokenIssuanceDestroy` after the last Loan in the `MPT` is paid off or defaulted. The Loan is not deleted. | `tesSUCCESS`                                       |
+|  7   | Case 3 with `fixLending1_2_0` disabled.                                                                      | `tesSUCCESS`. No `ReferenceCount` is ever set.     |
+|  8   | A transaction that breaks one check of section 3.1.3.                                                        | `tecINVARIANT_FAILED`                              |
 
 Case 8 is repeated for each of the four checks.
 

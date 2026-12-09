@@ -1,29 +1,33 @@
 <pre>
   xls: 66.8
   title: Loan Reference Count on an MPT Asset
-  description: Counts the Loans denominated in an MPT in the ReferenceCount of its MPTokenIssuance
+  description: Counts the Loans with payments remaining that are denominated in an MPT in the ReferenceCount of its MPTokenIssuance
   author: Jingchen Wu (@a1q123456)
   proposal-from: https://github.com/XRPLF/XRPL-Standards/discussions/190
   status: Draft
   category: Amendment
   requires: XLS-33.1
   created: 2026-12-01
-  updated: 2026-12-03
+  updated: 2026-12-08
 </pre>
 
 # 66.8 Loan Reference Count on an MPT Asset
 
 ## 1. Abstract
 
-The `fixLending1_2_0` amendment keeps an `MPTokenIssuance` on the ledger while a Loan is denominated in it:
+The `fixLending1_2_0` amendment keeps an `MPTokenIssuance` on the ledger while a Loan denominated in it has payments remaining:
 
 1. [XLS-33.1](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md) adds a `ReferenceCount` field to the `MPTokenIssuance` and makes `MPTokenIssuanceDestroy` fail while the count is non-zero.
 2. `LoanSet` increases the count when the new Loan is denominated in an `MPT`.
-3. `LoanDelete` decreases the count when the deleted Loan is denominated in an `MPT`.
+3. The count decreases when a Loan denominated in an `MPT` ends. A Loan ends when its `PaymentRemaining` reaches 0:
+   - in the `LoanPay` that makes the last payment or repays the Loan in full.
+   - in the `LoanManage` that defaults the Loan.
+
+`LoanDelete` does not change the count.
 
 A Loan is denominated in the `Asset` of the Vault that its `LoanBroker` belongs to.
 
-This patch specifies items 2 and 3. It changes the parent [XLS-66](../README.md) `LoanSet` and `LoanDelete` transactions only.
+This patch specifies items 2 and 3. It changes the parent [XLS-66](../README.md) `LoanSet`, `LoanPay` and `LoanManage` transactions only.
 
 ## 2. Motivation
 
@@ -71,29 +75,70 @@ Add to parent [section 3.8.7](../README.md#387-invariants):
   1. Only `LoanSet` increases a `ReferenceCount`. It increases the count of at most one `MPTokenIssuance`.
   2. A transaction that creates a Loan whose `Vault.Asset` is an `MPT` increases `MPTokenIssuance(Vault.Asset).ReferenceCount` by 1. A transaction that creates no such Loan increases none.
 
-### 3.2 Transaction: `LoanDelete`
+### 3.2 Release of the Count
 
-#### 3.2.1 Failure Conditions
+This section adds to the `Loan` ledger entry of parent [section 3.2](../README.md#32-ledger-entry-loan).
 
-No failure conditions are added or removed.
+A Loan _ends_ in a transaction if its `PaymentRemaining` is greater than 0 before the transaction and 0 after it. `LoanPay` (section 3.3) and `LoanManage` (section 3.4) end a Loan. Each of them then releases the count.
 
-#### 3.2.2 State Changes
+#### 3.2.1 State Changes
 
-Extend parent [section 3.9.4](../README.md#394-state-changes) step 3:
+To release the count of a Loan whose `Vault.Asset` is an `MPT`:
 
-- Before `fixLending1_2_0`: `ReferenceCount` is not changed.
-- `fixLending1_2_0`: If `Vault.Asset` is an `MPT`:
-  1. Decrease `MPTokenIssuance(Vault.Asset).ReferenceCount` by 1.
-  2. Remove the field if the result is 0.
+1. If `MPTokenIssuance(Vault.Asset)` does not exist, or its `ReferenceCount` is 0, change nothing. This is the case of a Loan created before `fixLending1_2_0`, which was never counted.
+2. Otherwise decrease `MPTokenIssuance(Vault.Asset).ReferenceCount` by 1. Remove the field if the result is 0.
 
-#### 3.2.3 Invariants
+The release adds no failure condition to the transaction.
 
-Add to parent [section 3.9.5](../README.md#395-invariants):
+#### 3.2.2 Invariants
 
 - Before `fixLending1_2_0`: The checks do not apply.
 - `fixLending1_2_0`:
-  1. Only `LoanDelete` decreases a `ReferenceCount`. It decreases the count of at most one `MPTokenIssuance`.
-  2. A transaction that deletes a Loan whose `Vault.Asset` is an `MPT` decreases `MPTokenIssuance(Vault.Asset).ReferenceCount` by 1. A transaction that deletes no such Loan decreases none.
+  1. Only `LoanPay` and `LoanManage` decrease a `ReferenceCount`. Each decreases the count of at most one `MPTokenIssuance`.
+  2. A transaction that ends a Loan whose `Vault.Asset` is an `MPT` decreases `MPTokenIssuance(Vault.Asset).ReferenceCount` by 1. The only exception is the case of section 3.2.1 step 1, in which no count changes.
+  3. A transaction that ends no such Loan decreases none.
+
+### 3.3 Transaction: `LoanPay`
+
+#### 3.3.1 Failure Conditions
+
+No failure conditions are added or removed.
+
+#### 3.3.2 State Changes
+
+Add to part 2 of parent [section 3.11.5](../README.md#3115-state-changes), after the `Loan` object is updated:
+
+- Before `fixLending1_2_0`: `ReferenceCount` is not changed.
+- `fixLending1_2_0`: If `Vault.Asset` is an `MPT` and `Loan.PaymentRemaining` is 0 after the payment, release the count (section 3.2.1).
+
+The rule applies to every payment that brings `PaymentRemaining` to 0. A full repayment and the last periodic payment are treated alike. A payment that leaves payments remaining does not change the count.
+
+#### 3.3.3 Invariants
+
+Add the checks of section 3.2.2 to parent [section 3.11.6](../README.md#3116-invariants).
+
+### 3.4 Transaction: `LoanManage`
+
+#### 3.4.1 Failure Conditions
+
+No failure conditions are added or removed.
+
+#### 3.4.2 State Changes
+
+Add to step 1 (`tfLoanDefault`) of parent [section 3.10.5](../README.md#3105-state-changes), after the `Loan` object is updated:
+
+- Before `fixLending1_2_0`: `ReferenceCount` is not changed.
+- `fixLending1_2_0`: If `Vault.Asset` is an `MPT`, release the count (section 3.2.1). A default sets `Loan.PaymentRemaining` to 0.
+
+`tfLoanImpair` and `tfLoanUnimpair` do not change the count. An impaired Loan still has payments remaining.
+
+#### 3.4.3 Invariants
+
+Add the checks of section 3.2.2 to parent [section 3.10.6](../README.md#3106-invariants).
+
+### 3.5 Transaction: `LoanDelete`
+
+`LoanDelete` is unchanged. It requires `Loan.PaymentRemaining` to be 0 (parent [section 3.9.3.2](../README.md#3932-protocol-level-failures) item 2), so the count of the Loan was released when the Loan ended.
 
 ## 4. Rationale
 
@@ -102,20 +147,24 @@ Add to parent [section 3.9.5](../README.md#395-invariants):
 | Object                                  | Needs the issuance when no account holds the `MPT`?                                                                                                    |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Loan` with payments remaining          | Yes. `LoanPay` transfers the asset.                                                                                                                    |
+| `Loan` with no payments remaining       | No. `LoanPay` and `LoanManage` reject the Loan, and `LoanDelete` transfers no asset.                                                                   |
 | Empty `Vault`                           | No. `VaultDelete` deletes the `MPToken` of the Vault _pseudo-account_ and places no condition on the asset.                                            |
 | `LoanBroker` with `CoverAvailable` of 0 | No. The asset checks of `LoanBrokerDelete` apply only when `CoverAvailable > 0` (parent [section 3.4.3.2](../README.md#3432-protocol-level-failures)). |
 
 The two counts also differ in who can keep an issuance on the ledger:
 
-| Count  | Who can keep the issuance on the ledger                                                           |
-| ------ | ------------------------------------------------------------------------------------------------- |
-| Vaults | Any account that creates an empty Vault for the `MPT`. The account never needs to hold the `MPT`. |
-| Loans  | An account that deposits the `MPT` in a Vault and borrows it. Section 6 describes this case.      |
+| Count  | Who can keep the issuance on the ledger                                                                                      |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Vaults | Any account that creates an empty Vault for the `MPT`. The account never needs to hold the `MPT`.                            |
+| Loans  | An account that deposits the `MPT` in a Vault and borrows it, for as long as the Loan has payments remaining. See section 6. |
 
-**The count follows the `Loan` entry and not the debt.** The count changes when a `Loan` is created and when it is deleted:
+**The count follows the payments remaining and not the `Loan` entry.** The count is released when the Loan ends and not when it is deleted:
 
-- Only `LoanSet` creates a `Loan` and only `LoanDelete` deletes one ([XLS-66.4.3](../66.4-lending-protocol-v1_1/66.4.3-loan-invariants.md)). Two transactions therefore modify the count.
-- A count of Loans with outstanding principal would also change in `LoanPay` and `LoanManage`.
+- A Loan that has ended no longer needs the issuance. The table above shows that no transaction on such a Loan transfers the asset.
+- Only the Borrower or the `LoanBroker` owner may submit `LoanDelete` (parent [section 3.2.6](../README.md#326-deletion)). A count held until `LoanDelete` would let either of them keep the issuance on the ledger permanently, at no cost other than owner reserves, by leaving a repaid Loan undeleted.
+- The cost is that three transactions modify the count instead of two. The invariants of sections 3.1.3 and 3.2.2 bind each change to a Loan that is created or ends in the same transaction.
+
+**The release does not fail on a count of 0.** A Loan created before `fixLending1_2_0` was never counted. If the release failed for such a Loan, the Loan could be neither paid off nor defaulted, and its `LoanBroker` and Vault could not be deleted.
 
 **The count is a field of its own.** [XLS-33.1 section 4](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md#4-rationale) explains why `OutstandingAmount`, `LockedAmount` and a flag cannot record the reference.
 
@@ -125,45 +174,55 @@ The two counts also differ in who can keep an issuance on the ledger:
 
 Each case runs with `fixLending1_2_0` enabled unless it states otherwise. [XLS-33.1 section 5](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md#5-test-plan) covers `MPTokenIssuanceDestroy`.
 
-| Case | Scenario                                                                   | Expected result                                                                               |
-| :--: | :------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
-|  1   | `LoanSet` on a Vault whose `Asset` is an `MPT`.                            | `ReferenceCount` appears with the value 1.                                                    |
-|  2   | A second `LoanSet` in the same `MPT` through a different Vault.            | `ReferenceCount` is 2.                                                                        |
-|  3   | `LoanDelete` of one of the two Loans.                                      | `ReferenceCount` is 1. `MPTokenIssuanceDestroy` fails with `tecHAS_OBLIGATIONS`.              |
-|  4   | `LoanDelete` of the last Loan.                                             | `ReferenceCount` is removed. `MPTokenIssuanceDestroy` succeeds once `OutstandingAmount` is 0. |
-|  5   | `LoanSet` or `LoanDelete` that fails with a `tec` code.                    | `ReferenceCount` is unchanged.                                                                |
-|  6   | `LoanPay` that pays the Loan in full. `LoanManage` that defaults the Loan. | `ReferenceCount` is unchanged until `LoanDelete`.                                             |
-|  7   | `LoanSet` and `LoanDelete` on a Vault whose `Asset` is `XRP` or an `IOU`.  | No `MPTokenIssuance` is modified.                                                             |
-|  8   | The sequence in section 2.                                                 | Step 3 fails with `tecHAS_OBLIGATIONS`. The `MPTokenIssuance` remains.                        |
-|  9   | The sequence in section 2 with `fixLending1_2_0` disabled.                 | Step 3 succeeds. `LoanSet` and `LoanDelete` set no `ReferenceCount`.                          |
-|  10  | A transaction that breaks one check of section 3.1.3 or 3.2.3.             | `tecINVARIANT_FAILED`                                                                         |
+| Case | Scenario                                                                                        | Expected result                                                                                                    |
+| :--: | :---------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
+|  1   | `LoanSet` on a Vault whose `Asset` is an `MPT`.                                                 | `ReferenceCount` appears with the value 1.                                                                         |
+|  2   | A second `LoanSet` in the same `MPT` through a different Vault.                                 | `ReferenceCount` is 2.                                                                                             |
+|  3   | `LoanPay` that leaves payments remaining.                                                       | `ReferenceCount` is unchanged.                                                                                     |
+|  4   | `LoanPay` that makes the last periodic payment of one of the two Loans.                         | `ReferenceCount` is 1. `MPTokenIssuanceDestroy` fails with `tecHAS_OBLIGATIONS`.                                   |
+|  5   | `LoanPay` with `tfLoanFullPayment` on the last Loan.                                            | `ReferenceCount` is removed. `MPTokenIssuanceDestroy` succeeds once `OutstandingAmount` is 0.                      |
+|  6   | `LoanManage` with `tfLoanDefault`, also while the issuance is locked.                           | `ReferenceCount` decreases by 1.                                                                                   |
+|  7   | `LoanManage` with `tfLoanImpair` or `tfLoanUnimpair`.                                           | `ReferenceCount` is unchanged. `MPTokenIssuanceDestroy` fails with `tecHAS_OBLIGATIONS`.                           |
+|  8   | `LoanDelete` of a Loan that has ended.                                                          | `ReferenceCount` is unchanged.                                                                                     |
+|  9   | `LoanDelete`, `LoanBrokerDelete` and `VaultDelete` after cases 5 or 6 and a destroyed issuance. | `tesSUCCESS`                                                                                                       |
+|  10  | A new `LoanSet` in the `MPT` after the count returned to 0.                                     | `ReferenceCount` appears with the value 1.                                                                         |
+|  11  | `LoanSet`, `LoanPay` or `LoanManage` that fails with a `tec` code.                              | `ReferenceCount` is unchanged.                                                                                     |
+|  12  | `LoanSet`, `LoanPay` and `LoanManage` on a Vault whose `Asset` is `XRP` or an `IOU`.            | No `MPTokenIssuance` is modified.                                                                                  |
+|  13  | The sequence in section 2.                                                                      | Step 3 fails with `tecHAS_OBLIGATIONS`. The `MPTokenIssuance` remains.                                             |
+|  14  | The sequence in section 2 with `fixLending1_2_0` disabled.                                      | Step 3 succeeds. No transaction sets a `ReferenceCount`.                                                           |
+|  15  | A Loan created before `fixLending1_2_0` is paid off or defaulted after it.                      | `tesSUCCESS`. No `ReferenceCount` is set. `MPTokenIssuanceDestroy` succeeds while the Loan has payments remaining. |
+|  16  | A transaction that breaks one check of section 3.1.3 or 3.2.2.                                  | `tecINVARIANT_FAILED`                                                                                              |
 
-Case 10 is repeated for each check.
-
-No case covers a Loan created before `fixLending1_2_0`. The amendment is enabled no later than `LendingProtocol` (section 6).
+Case 16 is repeated for each check. It includes a `LoanDelete` that decreases the count.
 
 ## 6. Security Considerations
 
-**A Loan blocks the destruction of the issuance until the Loan is deleted.** A Loan that is fully paid or defaulted stays counted until `LoanDelete`.
+**A Loan blocks the destruction of the issuance while it has payments remaining.** A Loan that is fully paid or defaulted is not counted, whether or not it is deleted.
 
 - The issuer cannot remove the count.
-- Either the Borrower or the `LoanBroker` owner may submit `LoanDelete` (parent [section 3.2.6](../README.md#326-deletion)).
+- The Borrower releases the count by paying the Loan off. Only the Borrower may submit `LoanPay`.
+- The `LoanBroker` owner releases the count by defaulting the Loan. Only the `LoanBroker` owner may submit `LoanManage`, and a default is possible only after the grace period of a missed payment (parent [section 3.10.4.2](../README.md#31042-protocol-level-failures)).
 - An `MPT` without `lsfMPTCanTransfer` cannot be the asset of a Vault ([XLS-65 section 3.2.5.2](../../XLS-0065-single-asset-vault/README.md#3252-protocol-level-failures) item 1). Its issuance is therefore never counted.
 
-**A holder can keep the issuance on the ledger permanently.** One account may be the Vault owner, the `LoanBroker` owner and the Borrower. `LoanSet` takes `Account` as the Borrower when `Account` is the `LoanBroker` owner and `Counterparty` is absent. The two signatures then come from the same account.
+**A holder can keep the issuance on the ledger for as long as a Loan runs.** One account may be the Vault owner, the `LoanBroker` owner and the Borrower. `LoanSet` takes `Account` as the Borrower when `Account` is the `LoanBroker` owner and `Counterparty` is absent. The two signatures then come from the same account.
 
 1. The account creates a Vault and a `LoanBroker` for the `MPT` and deposits 1 unit.
-2. The account borrows the unit from itself, repays it and withdraws it.
-3. The account never submits `LoanDelete`. The count stays 1 after the account no longer holds the `MPT`.
+2. The account borrows the unit from itself.
+3. The account neither pays the Loan off nor defaults it. The count stays 1. No other account can do either.
 
 The consequences are as follows:
 
 - Before `fixLending1_2_0` a holder blocks `MPTokenIssuanceDestroy` only while it holds a balance. An issuer with `lsfMPTCanClawback` can remove that balance. Clawback does not remove a Loan.
-- The account never recovers the owner reserves of the Loan, the `LoanBroker` and the Vault. `LoanBrokerDelete` and `VaultDelete` fail while the Loan exists. This is the only cost.
+- The account does not recover the owner reserves of the Loan, the `LoanBroker` and the Vault while the Loan exists. `LoanBrokerDelete` and `VaultDelete` fail while the Loan exists. This is the only cost.
 - `lsfMPTRequireAuth` limits the case to accounts that the issuer has authorized, because `LoanSet` requires the Borrower to be authorized.
-- A Loan with payments remaining has the same effect for as long as its term runs. The protocol cannot distinguish it from a Loan that exists only to hold the count.
+- The protocol cannot distinguish this Loan from any other Loan with payments remaining.
+- A Loan that has ended cannot be used in this way. Leaving a repaid or defaulted Loan undeleted does not hold the count.
 
-**`fixLending1_2_0` must be enabled no later than `LendingProtocol`.** Every Loan in an `MPT` is then counted.
+**`fixLending1_2_0` must be enabled no later than `LendingProtocol`.** Every Loan in an `MPT` is then counted. A Loan created before the amendment is not counted:
+
+- It does not block `MPTokenIssuanceDestroy`. The sequence in section 2 remains possible for it.
+- When it ends and the count is 0, nothing changes (section 3.2.1 step 1).
+- When it ends and the count is above 0, the count decreases by 1. The count then belongs to Loans created after the amendment in the same `MPT`, and it is one less than the number of those Loans with payments remaining.
 
 **The count protects the existence of the asset only.**
 
@@ -173,6 +232,6 @@ The consequences are as follows:
 
 **The invariants bound the count.**
 
-- No transaction other than `LoanSet` and `LoanDelete` can change it ([XLS-33.1 section 3.1.3](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md#313-invariants)).
+- No transaction other than `LoanSet`, `LoanPay` and `LoanManage` can change it ([XLS-33.1 section 3.1.3](../../XLS-0033-multi-purpose-tokens/33.1-fix-lending-1_2_0/README.md#313-invariants)).
 - A transaction that creates a Loan in an `MPT` must increase the count of `MPTokenIssuance(Vault.Asset)` (section 3.1.3). A `LoanSet` therefore fails an invariant if it omits the count or changes the count of a different issuance.
-- A transaction that deletes a Loan in an `MPT` must decrease the same count (section 3.2.3). A Loan therefore releases only the count of its own asset.
+- A transaction that decreases a count must end a Loan in that `MPT` (section 3.2.2). A Loan therefore releases only the count of its own asset, and releases it once.
