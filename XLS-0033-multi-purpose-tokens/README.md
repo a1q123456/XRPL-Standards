@@ -56,7 +56,7 @@ XLS-33 will only cover the addition of the new data structures for MPTs, integra
 
 ### 1.4. Amendments
 
-- `fixLending1_2_0`, as described in [XLS-33.1](./33.1-fix-lending-1_2_0/README.md):
+- `fixLendingProtocolV1_2`, as described in [XLS-33.1](./33.1-fix-lending-protocol-v1_2/README.md):
   - adds the `ReferenceCount` field to the `MPTokenIssuance`.
   - fails `MPTokenIssuanceDestroy` while the count is non-zero.
 
@@ -227,8 +227,8 @@ ultimately have no effect.)
 
 ###### 2.1.1.2.12. `ReferenceCount`
 
-- Before `fixLending1_2_0`: The field does not exist.
-- `fixLending1_2_0`: The number of ledger entries that reference this issuance. The field is absent when the value is 0. See [XLS-33.1](./33.1-fix-lending-1_2_0/README.md) for the invariants on the field.
+- Before `fixLendingProtocolV1_2`: The field does not exist.
+- `fixLendingProtocolV1_2`: The number of ledger entries that reference this issuance. The field is absent when the value is 0. See [XLS-33.1](./33.1-fix-lending-protocol-v1_2/README.md) for the invariants on the field.
 
 ##### 2.1.1.3. Example **`MPTokenIssuance`** JSON
 
@@ -262,8 +262,8 @@ A **`MPTokenIssuance`** object can be added by using the same approach to find t
 
 An **`MPTokenIssuance`** can be removed by locating the issuance using the approach in [Searching for an MPTokenIssuance](#121141-searching-for-a-mptokenissuance-object). If found, the object can be deleted, but only if the **`OutstandingAmount`** is equal to 0.
 
-- Before `fixLending1_2_0`: The condition below does not apply.
-- `fixLending1_2_0`: The object can be deleted only if the `ReferenceCount` is also 0. See [XLS-33.1](./33.1-fix-lending-1_2_0/README.md).
+- Before `fixLendingProtocolV1_2`: The condition below does not apply.
+- `fixLendingProtocolV1_2`: The object can be deleted only if the `ReferenceCount` is also 0. See [XLS-33.1](./33.1-fix-lending-protocol-v1_2/README.md).
 
 ###### 2.1.1.4.4. Reserve for **`MPTokenIssuance`** object
 
@@ -447,8 +447,8 @@ in which it is being held, effectively removing the token issuance from the ledg
 If this operation succeeds, the corresponding **`MPTokenIssuance`** is removed and the owner’s reserve requirement is
 reduced by one. This operation must fail if there are any holders of the MPT in question.
 
-- Before `fixLending1_2_0`: The check below does not apply.
-- `fixLending1_2_0`: This operation must also fail if the `ReferenceCount` of the `MPTokenIssuance` is non-zero. (`tecHAS_OBLIGATIONS`) See [XLS-33.1](./33.1-fix-lending-1_2_0/README.md).
+- Before `fixLendingProtocolV1_2`: The check below does not apply.
+- `fixLendingProtocolV1_2`: This operation must also fail if the `ReferenceCount` of the `MPTokenIssuance` is non-zero. (`tecHAS_OBLIGATIONS`) See [XLS-33.1](./33.1-fix-lending-protocol-v1_2/README.md).
 
 Note that destroying an `MPTokenIssuance` does not remove associated `MPToken` objects from accounts that have held a
 deleted token. These can instead be removed using an `MPTokenAuthorize` transaction.
@@ -868,7 +868,7 @@ TODO: content pass.
 
 TODO: content pass.
 
-`fixLending1_2_0`: An `MPTokenIssuance` with a non-zero `ReferenceCount` cannot be destroyed. The issuer cannot remove the count. See [XLS-33.1 section 6](./33.1-fix-lending-1_2_0/README.md#6-security-considerations).
+`fixLendingProtocolV1_2`: An `MPTokenIssuance` with a non-zero `ReferenceCount` cannot be destroyed. The issuer cannot remove the count. See [XLS-33.1 section 6](./33.1-fix-lending-protocol-v1_2/README.md#6-security-considerations).
 
 ## A. Appendices
 
@@ -1193,4 +1193,4 @@ Issuer also has the ability to de-authorize a holder. In that case, if the holde
 
 ### A.3. Appendix: Changelog
 
-- [XLS-33.1](./33.1-fix-lending-1_2_0/README.md): `fixLending1_2_0`: adds the `ReferenceCount` field to the `MPTokenIssuance`. `MPTokenIssuanceDestroy` fails while the count is non-zero.
+- [XLS-33.1](./33.1-fix-lending-protocol-v1_2/README.md): `fixLendingProtocolV1_2`: adds the `ReferenceCount` field to the `MPTokenIssuance`. `MPTokenIssuanceDestroy` fails while the count is non-zero.
