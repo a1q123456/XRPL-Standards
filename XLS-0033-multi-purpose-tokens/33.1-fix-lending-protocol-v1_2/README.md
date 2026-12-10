@@ -7,7 +7,7 @@
   status: Draft
   category: Amendment
   created: 2026-12-02
-  updated: 2026-12-08
+  updated: 2026-12-10
 </pre>
 
 # 33.1 MPTokenIssuance Reference Count
@@ -102,7 +102,7 @@ The check runs after two existing checks of the transaction:
 
 ## 5. Test Plan
 
-Each case runs with `fixLendingProtocolV1_2` enabled unless it states otherwise. A Loan supplies the reference in every case, because the `Loan` is the only referencing entry. A Loan is counted while it has payments remaining. [XLS-66.8 section 5](../../XLS-0066-lending-protocol/66.8-fix-lending-protocol-v1_2/README.md#5-test-plan) covers the transactions that change the count.
+Each case runs with `fixLendingProtocolV1_2` enabled unless it states otherwise. A Loan supplies the reference in every case, because the `Loan` is the only referencing entry. A Loan is counted while it has payments remaining, and only if its Vault is `FixedPrecision`; every Loan in the cases is such a Loan. [XLS-66.8 section 5](../../XLS-0066-lending-protocol/66.8-fix-lending-protocol-v1_2/README.md#5-test-plan) covers the transactions that change the count.
 
 | Case | Scenario                                                                                                     | Expected result                                    |
 | :--: | :----------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |
